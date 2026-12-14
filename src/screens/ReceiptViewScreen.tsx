@@ -228,7 +228,7 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
         </button>
       </div>
 
-      {isLast && !isStorno && (
+      {!isStorno && (
         <button className="action-btn-full" onClick={() => onEdit(receipt.id)}>
           <span className="action-icon">✎</span>
           Редактировать
