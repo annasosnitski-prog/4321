@@ -15,9 +15,12 @@ interface Props {
   // (see useReceipts.editReceipt). In that mode lastReceipt is the receipt
   // before it, which bounds the earliest allowed date.
   original?: Receipt;
+  // Edit mode for a receipt that is not the last one: only client name,
+  // description, payment method and note can change.
+  limited?: boolean;
 }
 
-export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onViewAfterIssue, original }: Props) {
+export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onViewAfterIssue, original, limited = false }: Props) {
   const isEdit = !!original;
   const today = todayStr();
   const minDate = lastReceipt ? lastReceipt.date : undefined;
@@ -63,7 +66,7 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
       form.clientName,
       form.description,
       form.unitPrice,
-      lastReceipt?.date ?? null
+      limited ? null : lastReceipt?.date ?? null
     );
     if (Object.keys(errs).length) {
       setErrors(errs);
@@ -100,6 +103,13 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
 
 
       <div className="form-body">
+        {limited && (
+          <div className="edit-limited-hint">
+            Это не последняя кабала: можно исправить клиента, описание, способ оплаты и примечание.
+            Дата и сумма не меняются, номер и итоги остаются прежними.
+          </div>
+        )}
+
         {/* Date */}
         <div className="field-group" id="field-date">
           <label className="field-label">Дата</label>
@@ -109,6 +119,7 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
             value={form.date}
             min={minDate}
             max={today}
+            disabled={limited}
             onChange={(e) => set('date', e.target.value)}
           />
           {errors.date && <div className="error-msg">{errors.date}</div>}
@@ -150,6 +161,7 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
               type="number"
               min="1"
               step="1"
+              disabled={limited}
               value={form.quantity}
               onChange={(e) => set('quantity', Math.max(1, parseFloat(e.target.value) || 1))}
               inputMode="decimal"
@@ -162,6 +174,7 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
               type="number"
               min="0"
               step="0.01"
+              disabled={limited}
               placeholder="0"
               value={form.unitPrice || ''}
               onChange={(e) => set('unitPrice', parseFloat(e.target.value) || 0)}

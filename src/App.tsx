@@ -106,6 +106,7 @@ export default function App() {
             // (last) receipt is the previous document, which bounds the date.
             lastReceipt={receipts.find((r) => r.receiptNumber < editOriginal.receiptNumber)}
             original={editOriginal}
+            limited={lastReceipt?.id !== editOriginal.id}
             onIssue={(form) => editReceipt(editOriginal, form)}
             onBack={() => navTo({ type: 'view', id: editOriginal.id })}
             onViewAfterIssue={(id) => {

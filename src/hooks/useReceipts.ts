@@ -102,26 +102,37 @@ export function useReceipts() {
     }
   }
 
-  // Plain edit: the receipt keeps its id and number, all other fields
-  // (including the date) are replaced from the form.
+  // Plain edit: the receipt keeps its id and number.
+  // - The last receipt: all fields (including date and amount) can change.
+  // - Any earlier receipt: only fields that don't affect numbering, order
+  //   or totals (client name, description, payment method, note).
   const editReceipt = useCallback(
     async (original: Receipt, form: ReceiptFormData): Promise<Receipt> => {
-      await assertIsLast(original);
       if (original.docType === 'storno') {
         throw new Error('Сторно-документ нельзя редактировать');
       }
-      const edited: Receipt = {
-        ...original,
-        date: form.date,
-        clientName: form.clientName.trim(),
-        description: form.description.trim(),
-        quantity: form.quantity,
-        unitPrice: form.unitPrice,
-        totalAmount: Math.round(form.quantity * form.unitPrice * 100) / 100,
-        paymentMethod: form.paymentMethod,
-        note: form.note.trim() || undefined,
-        year: parseInt(form.date.split('-')[0]),
-      };
+      const last = await dbGetLastReceipt();
+      const isLast = last?.id === original.id;
+      const edited: Receipt = !isLast
+        ? {
+            ...original,
+            clientName: form.clientName.trim(),
+            description: form.description.trim(),
+            paymentMethod: form.paymentMethod,
+            note: form.note.trim() || undefined,
+          }
+        : {
+            ...original,
+            date: form.date,
+            clientName: form.clientName.trim(),
+            description: form.description.trim(),
+            quantity: form.quantity,
+            unitPrice: form.unitPrice,
+            totalAmount: Math.round(form.quantity * form.unitPrice * 100) / 100,
+            paymentMethod: form.paymentMethod,
+            note: form.note.trim() || undefined,
+            year: parseInt(form.date.split('-')[0]),
+          };
       await dbSaveReceipt(edited);
       await load();
       return edited;
