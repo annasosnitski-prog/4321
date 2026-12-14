@@ -60,13 +60,17 @@ export async function dbSaveReceipt(r: Receipt): Promise<void> {
   await db.put('receipts', r);
 }
 
-// Saves several receipts and the settings in one transaction, so a
-// multi-document operation (e.g. correction = storno + re-issue) either
-// fully succeeds or leaves the database untouched.
-export async function dbCommitReceipts(receipts: Receipt[], settings: BusinessSettings): Promise<void> {
+// Deletes a receipt, saves any related receipts that need restoring and
+// the settings in one transaction: either everything applies or nothing.
+export async function dbDeleteReceiptAndCommit(
+  id: string,
+  restore: Receipt[],
+  settings: BusinessSettings
+): Promise<void> {
   const db = await getDB();
   const tx = db.transaction(['receipts', 'settings'], 'readwrite');
-  for (const r of receipts) {
+  await tx.objectStore('receipts').delete(id);
+  for (const r of restore) {
     await tx.objectStore('receipts').put(r);
   }
   await tx.objectStore('settings').put(settings);

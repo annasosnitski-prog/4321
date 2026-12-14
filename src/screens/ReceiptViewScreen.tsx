@@ -12,9 +12,13 @@ interface Props {
   onStorno: (original: Receipt, date: string) => Promise<Receipt>;
   onViewAfterStorno: (id: string) => void;
   onEdit: (id: string) => void;
+  onDelete: (r: Receipt) => Promise<void>;
+  onAfterDelete: () => void;
+  // Only the most recent document can be edited or deleted.
+  isLast: boolean;
 }
 
-export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onViewAfterStorno, onEdit }: Props) {
+export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onViewAfterStorno, onEdit, onDelete, onAfterDelete, isLast }: Props) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
@@ -23,6 +27,10 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
   const [stornoDate, setStornoDate] = useState(todayStr());
   const [stornoError, setStornoError] = useState<string | null>(null);
   const [stornoing, setStornoing] = useState(false);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     dbGetReceipt(receiptId).then((r) => {
@@ -83,6 +91,20 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
       setStornoError((e as Error).message);
     } finally {
       setStornoing(false);
+    }
+  }
+
+  async function handleDeleteConfirm() {
+    if (!receipt) return;
+    setDeleting(true);
+    try {
+      await onDelete(receipt);
+      setDeleteOpen(false);
+      onAfterDelete();
+    } catch (e) {
+      setDeleteError((e as Error).message);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -206,10 +228,10 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
         </button>
       </div>
 
-      {canRefund && (
+      {isLast && !isStorno && (
         <button className="action-btn-full" onClick={() => onEdit(receipt.id)}>
           <span className="action-icon">✎</span>
-          Исправить кабалу
+          Редактировать
         </button>
       )}
 
@@ -218,6 +240,40 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
           <span className="action-icon">↩</span>
           Оформить возврат
         </button>
+      )}
+
+      {isLast && (
+        <button
+          className="action-btn-danger-full"
+          onClick={() => { setDeleteError(null); setDeleteOpen(true); }}
+        >
+          <span className="action-icon">🗑</span>
+          Удалить {isStorno ? 'возврат' : 'кабалу'}
+        </button>
+      )}
+
+      {/* Delete confirm dialog */}
+      {deleteOpen && (
+        <div className="modal-overlay" onClick={() => !deleting && setDeleteOpen(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-title">Удалить {isStorno ? 'возврат' : 'кабалу'} #{receipt.receiptNumber}?</div>
+            <div className="modal-body">
+              <div className="modal-row"><span>Клиент</span><strong>{receipt.clientName}</strong></div>
+              <div className="modal-row"><span>Сумма</span><strong>{formatCurrency(receipt.totalAmount)}</strong></div>
+            </div>
+            <div className="modal-note">
+              Номер #{receipt.receiptNumber} освободится, следующая кабала получит его.
+              {isStorno && ` Кабала #${receipt.relatedReceiptNumber} снова станет действующей.`}
+            </div>
+            {deleteError && <div className="error-msg">{deleteError}</div>}
+            <div className="modal-actions">
+              <button className="modal-cancel" onClick={() => setDeleteOpen(false)} disabled={deleting}>Отмена</button>
+              <button className="modal-confirm modal-confirm-danger" onClick={handleDeleteConfirm} disabled={deleting}>
+                {deleting ? 'Удаление...' : 'Удалить'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Storno confirm dialog */}

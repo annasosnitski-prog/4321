@@ -12,7 +12,7 @@ type Tab = 'main' | 'report' | 'settings';
 
 export default function App() {
   const { settings, loading: sLoading, updateSettings, reload: reloadSettings } = useSettings();
-  const { receipts, lastReceipt, loading: rLoading, issueReceipt, stornoReceipt, correctReceipt, reload: reloadReceipts } = useReceipts();
+  const { receipts, lastReceipt, loading: rLoading, issueReceipt, stornoReceipt, editReceipt, deleteReceipt, reload: reloadReceipts } = useReceipts();
 
   const [screen, setScreen] = useState<Screen>('main');
   const [activeTab, setActiveTab] = useState<Tab>('main');
@@ -89,6 +89,12 @@ export default function App() {
               navTo({ type: 'view', id });
             }}
             onEdit={(id) => navTo({ type: 'edit', id })}
+            isLast={lastReceipt?.id === screen.id}
+            onDelete={async (r) => {
+              await deleteReceipt(r, settings);
+              await reloadSettings();
+            }}
+            onAfterDelete={() => navTo('main')}
           />
         )}
 
@@ -96,13 +102,11 @@ export default function App() {
           <NewReceiptScreen
             key={editOriginal.id}
             settings={settings}
-            lastReceipt={lastReceipt}
+            // receipts are sorted by number desc; the one after the edited
+            // (last) receipt is the previous document, which bounds the date.
+            lastReceipt={receipts.find((r) => r.receiptNumber < editOriginal.receiptNumber)}
             original={editOriginal}
-            onIssue={async (form) => {
-              const corrected = await correctReceipt(editOriginal, form, settings);
-              await reloadSettings();
-              return corrected;
-            }}
+            onIssue={(form) => editReceipt(editOriginal, form)}
             onBack={() => navTo({ type: 'view', id: editOriginal.id })}
             onViewAfterIssue={(id) => {
               reloadReceipts();
