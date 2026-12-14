@@ -854,16 +854,6 @@ input, select, textarea {
 /* ── Correction (re-issue) ───────────────────────── */
 .row-badge-correction { background: rgba(26,115,232,0.1); color: #1a73e8; }
 .view-status-correction { background: rgba(26,115,232,0.1); color: #1a73e8; }
-.correction-hint {
-  margin: 12px 16px 4px;
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.4;
-  color: var(--text-2);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
 .action-btn-full {
   display: flex;
   align-items: center;
@@ -881,3 +871,4 @@ input, select, textarea {
   cursor: pointer;
 }
 .action-btn-full:active { opacity: 0.7; }
+.modal-confirm-danger { background: var(--danger); }

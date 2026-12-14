@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Receipt, ReceiptFormData, BusinessSettings } from '../db/types';
-import { dbGetAllReceipts, dbSaveReceipt, dbGetLastReceipt, dbSaveSettings, dbCommitReceipts } from '../db/db';
+import { dbGetAllReceipts, dbSaveReceipt, dbGetLastReceipt, dbSaveSettings, dbGetReceipt, dbDeleteReceiptAndCommit } from '../db/db';
 
 export function useReceipts() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -93,57 +93,25 @@ export function useReceipts() {
     [load]
   );
 
-  // Correction ("editing" an issued receipt): the issued document itself is
-  // never modified. Instead, in one transaction we
-  //   1) issue a storno for the original (next number) and mark it cancelled,
-  //   2) issue a new receipt with the corrected data (number after that),
-  //      linked back to the original.
-  // Returns the new corrected receipt.
-  const correctReceipt = useCallback(
-    async (original: Receipt, form: ReceiptFormData, settings: BusinessSettings): Promise<Receipt> => {
+  // Editing and deleting are allowed only for the most recent document
+  // (highest number), so numbering stays sequential and gap-free.
+  async function assertIsLast(r: Receipt): Promise<void> {
+    const last = await dbGetLastReceipt();
+    if (!last || last.id !== r.id) {
+      throw new Error('Изменять и удалять можно только последнюю кабалу');
+    }
+  }
+
+  // Plain edit: the receipt keeps its id and number, all other fields
+  // (including the date) are replaced from the form.
+  const editReceipt = useCallback(
+    async (original: Receipt, form: ReceiptFormData): Promise<Receipt> => {
+      await assertIsLast(original);
       if (original.docType === 'storno') {
-        throw new Error('Сторно-документ нельзя исправить');
+        throw new Error('Сторно-документ нельзя редактировать');
       }
-      if (original.status === 'cancelled') {
-        throw new Error('Кабала уже аннулирована');
-      }
-
-      const now = new Date().toISOString();
-      const year = parseInt(form.date.split('-')[0]);
-      const stornoNumber = settings.nextReceiptNumber;
-      const correctedNumber = stornoNumber + 1;
-      const stornoId = crypto.randomUUID();
-      const correctedId = crypto.randomUUID();
-
-      const storno: Receipt = {
-        id: stornoId,
-        receiptNumber: stornoNumber,
-        date: form.date,
-        clientName: original.clientName,
-        description: `Сторно для исправления кабалы №${original.receiptNumber}: ${original.description}`,
-        quantity: original.quantity,
-        unitPrice: -original.unitPrice,
-        totalAmount: -original.totalAmount,
-        paymentMethod: original.paymentMethod,
-        note: original.note,
-        status: 'saved',
-        docType: 'storno',
-        relatedReceiptId: original.id,
-        relatedReceiptNumber: original.receiptNumber,
-        createdAt: now,
-        year,
-      };
-
-      const cancelledOriginal: Receipt = {
+      const edited: Receipt = {
         ...original,
-        status: 'cancelled',
-        relatedReceiptId: stornoId,
-        relatedReceiptNumber: stornoNumber,
-      };
-
-      const corrected: Receipt = {
-        id: correctedId,
-        receiptNumber: correctedNumber,
         date: form.date,
         clientName: form.clientName.trim(),
         description: form.description.trim(),
@@ -152,23 +120,33 @@ export function useReceipts() {
         totalAmount: Math.round(form.quantity * form.unitPrice * 100) / 100,
         paymentMethod: form.paymentMethod,
         note: form.note.trim() || undefined,
-        status: 'saved',
-        docType: 'receipt',
-        correctsReceiptId: original.id,
-        correctsReceiptNumber: original.receiptNumber,
-        createdAt: now,
-        year,
+        year: parseInt(form.date.split('-')[0]),
       };
-
-      await dbCommitReceipts(
-        [storno, cancelledOriginal, corrected],
-        { ...settings, nextReceiptNumber: correctedNumber + 1 }
-      );
+      await dbSaveReceipt(edited);
       await load();
-      return corrected;
+      return edited;
     },
     [load]
   );
 
-  return { receipts, lastReceipt, loading, issueReceipt, stornoReceipt, correctReceipt, reload: load };
+  // Delete the last document and free its number. If it is a storno, the
+  // receipt it reversed becomes active again.
+  const deleteReceipt = useCallback(
+    async (r: Receipt, settings: BusinessSettings): Promise<void> => {
+      await assertIsLast(r);
+      const restore: Receipt[] = [];
+      if (r.docType === 'storno' && r.relatedReceiptId) {
+        const orig = await dbGetReceipt(r.relatedReceiptId);
+        if (orig && orig.relatedReceiptId === r.id) {
+          const { relatedReceiptId: _id, relatedReceiptNumber: _n, ...rest } = orig;
+          restore.push({ ...rest, status: 'saved' });
+        }
+      }
+      await dbDeleteReceiptAndCommit(r.id, restore, { ...settings, nextReceiptNumber: r.receiptNumber });
+      await load();
+    },
+    [load]
+  );
+
+  return { receipts, lastReceipt, loading, issueReceipt, stornoReceipt, editReceipt, deleteReceipt, reload: load };
 }
