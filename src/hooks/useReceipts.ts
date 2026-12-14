@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Receipt, ReceiptFormData, BusinessSettings } from '../db/types';
-import { dbGetAllReceipts, dbSaveReceipt, dbGetLastReceipt, dbSaveSettings } from '../db/db';
+import { dbGetAllReceipts, dbSaveReceipt, dbGetLastReceipt, dbSaveSettings, dbCommitReceipts } from '../db/db';
 
 export function useReceipts() {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -93,5 +93,82 @@ export function useReceipts() {
     [load]
   );
 
-  return { receipts, lastReceipt, loading, issueReceipt, stornoReceipt, reload: load };
+  // Correction ("editing" an issued receipt): the issued document itself is
+  // never modified. Instead, in one transaction we
+  //   1) issue a storno for the original (next number) and mark it cancelled,
+  //   2) issue a new receipt with the corrected data (number after that),
+  //      linked back to the original.
+  // Returns the new corrected receipt.
+  const correctReceipt = useCallback(
+    async (original: Receipt, form: ReceiptFormData, settings: BusinessSettings): Promise<Receipt> => {
+      if (original.docType === 'storno') {
+        throw new Error('Сторно-документ нельзя исправить');
+      }
+      if (original.status === 'cancelled') {
+        throw new Error('Кабала уже аннулирована');
+      }
+
+      const now = new Date().toISOString();
+      const year = parseInt(form.date.split('-')[0]);
+      const stornoNumber = settings.nextReceiptNumber;
+      const correctedNumber = stornoNumber + 1;
+      const stornoId = crypto.randomUUID();
+      const correctedId = crypto.randomUUID();
+
+      const storno: Receipt = {
+        id: stornoId,
+        receiptNumber: stornoNumber,
+        date: form.date,
+        clientName: original.clientName,
+        description: `Сторно для исправления кабалы №${original.receiptNumber}: ${original.description}`,
+        quantity: original.quantity,
+        unitPrice: -original.unitPrice,
+        totalAmount: -original.totalAmount,
+        paymentMethod: original.paymentMethod,
+        note: original.note,
+        status: 'saved',
+        docType: 'storno',
+        relatedReceiptId: original.id,
+        relatedReceiptNumber: original.receiptNumber,
+        createdAt: now,
+        year,
+      };
+
+      const cancelledOriginal: Receipt = {
+        ...original,
+        status: 'cancelled',
+        relatedReceiptId: stornoId,
+        relatedReceiptNumber: stornoNumber,
+      };
+
+      const corrected: Receipt = {
+        id: correctedId,
+        receiptNumber: correctedNumber,
+        date: form.date,
+        clientName: form.clientName.trim(),
+        description: form.description.trim(),
+        quantity: form.quantity,
+        unitPrice: form.unitPrice,
+        totalAmount: Math.round(form.quantity * form.unitPrice * 100) / 100,
+        paymentMethod: form.paymentMethod,
+        note: form.note.trim() || undefined,
+        status: 'saved',
+        docType: 'receipt',
+        correctsReceiptId: original.id,
+        correctsReceiptNumber: original.receiptNumber,
+        createdAt: now,
+        year,
+      };
+
+      await dbCommitReceipts(
+        [storno, cancelledOriginal, corrected],
+        { ...settings, nextReceiptNumber: correctedNumber + 1 }
+      );
+      await load();
+      return corrected;
+    },
+    [load]
+  );
+
+  return { receipts, lastReceipt, loading, issueReceipt, stornoReceipt, correctReceipt, reload: load };
 }

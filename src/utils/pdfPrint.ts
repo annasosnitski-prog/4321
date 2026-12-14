@@ -110,6 +110,7 @@ function buildReceiptHTML(r: Receipt, s: BusinessSettings): string {
     <div class="receipt-num">מספר ${r.receiptNumber}</div>
     <div>תאריך: ${formatDate(r.date)}</div>
     ${isStorno ? `<div>בגין קבלה מספר ${r.relatedReceiptNumber}</div>` : ''}
+    ${r.correctsReceiptNumber !== undefined ? `<div>מחליפה קבלה מספר ${r.correctsReceiptNumber}</div>` : ''}
   </div>
   <div class="biz">
     <strong>${s.ownerName}</strong><br>

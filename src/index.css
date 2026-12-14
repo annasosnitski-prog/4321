@@ -672,7 +672,7 @@ input, select, textarea {
 .pay-breakdown {
   background: var(--card);
   border-radius: var(--radius-sm);
-  margin: 0 16px 12px;
+  margin: 12px 16px 4px;
   overflow: hidden;
 }
 .pay-row {
@@ -850,3 +850,34 @@ input, select, textarea {
   transition: opacity 0.1s;
 }
 .action-btn-danger-full:active { opacity: 0.7; }
+
+/* ── Correction (re-issue) ───────────────────────── */
+.row-badge-correction { background: rgba(26,115,232,0.1); color: #1a73e8; }
+.view-status-correction { background: rgba(26,115,232,0.1); color: #1a73e8; }
+.correction-hint {
+  margin: 12px 16px 4px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.action-btn-full {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.action-btn-full:active { opacity: 0.7; }

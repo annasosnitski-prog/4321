@@ -11,9 +11,10 @@ interface Props {
   onBack: () => void;
   onStorno: (original: Receipt, date: string) => Promise<Receipt>;
   onViewAfterStorno: (id: string) => void;
+  onEdit: (id: string) => void;
 }
 
-export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onViewAfterStorno }: Props) {
+export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onViewAfterStorno, onEdit }: Props) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
@@ -112,6 +113,11 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
             Возврат по кабале №{receipt.relatedReceiptNumber}
           </div>
         )}
+        {receipt.correctsReceiptNumber !== undefined && (
+          <div className="view-status-badge view-status-correction">
+            Исправление кабалы №{receipt.correctsReceiptNumber}
+          </div>
+        )}
         {isCancelled && (
           <div className="view-status-badge view-status-cancelled">
             Аннулирована возвратом №{receipt.relatedReceiptNumber}
@@ -199,6 +205,13 @@ export function ReceiptViewScreen({ receiptId, settings, onBack, onStorno, onVie
           Печать / PDF
         </button>
       </div>
+
+      {canRefund && (
+        <button className="action-btn-full" onClick={() => onEdit(receipt.id)}>
+          <span className="action-icon">✎</span>
+          Исправить кабалу
+        </button>
+      )}
 
       {canRefund && (
         <button className="action-btn-danger-full" onClick={openStorno}>

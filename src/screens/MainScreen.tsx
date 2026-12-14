@@ -79,9 +79,10 @@ export function MainScreen({ receipts, settings, onNewReceipt, onViewReceipt }: 
               <div className="receipt-row-num">#{r.receiptNumber}</div>
               <div className="receipt-row-body">
                 <div className="receipt-row-client">{r.clientName}</div>
-                {(r.docType === 'storno' || r.status === 'cancelled') && (
+                {(r.docType === 'storno' || r.status === 'cancelled' || r.correctsReceiptNumber !== undefined) && (
                   <div className="receipt-row-badges">
                     {r.docType === 'storno' && <span className="row-badge row-badge-storno">Возврат</span>}
+                    {r.correctsReceiptNumber !== undefined && <span className="row-badge row-badge-correction">Исправление №{r.correctsReceiptNumber}</span>}
                     {r.status === 'cancelled' && <span className="row-badge row-badge-cancelled">Аннулирована</span>}
                   </div>
                 )}

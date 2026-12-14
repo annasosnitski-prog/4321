@@ -10,21 +10,42 @@ interface Props {
   onIssue: (form: ReceiptFormData) => Promise<Receipt>;
   onBack: () => void;
   onViewAfterIssue: (id: string) => void;
+  // When set, the screen works in correction mode: the form is prefilled
+  // from this issued receipt, and submitting issues a storno for it plus a
+  // new corrected receipt (see useReceipts.correctReceipt).
+  original?: Receipt;
 }
 
-export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onViewAfterIssue }: Props) {
+export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onViewAfterIssue, original }: Props) {
+  const isCorrection = !!original;
   const today = todayStr();
   const minDate = lastReceipt ? lastReceipt.date : undefined;
 
-  const [form, setForm] = useState<ReceiptFormData>({
-    date: today,
-    clientName: '',
-    description: '',
-    quantity: 1,
-    unitPrice: 0,
-    paymentMethod: 'cash',
-    note: '',
-  });
+  const [form, setForm] = useState<ReceiptFormData>(
+    original
+      ? {
+          date: today,
+          clientName: original.clientName,
+          description: original.description,
+          quantity: original.quantity,
+          unitPrice: original.unitPrice,
+          paymentMethod: original.paymentMethod,
+          note: original.note ?? '',
+        }
+      : {
+          date: today,
+          clientName: '',
+          description: '',
+          quantity: 1,
+          unitPrice: 0,
+          paymentMethod: 'cash',
+          note: '',
+        }
+  );
+
+  // In correction mode the storno takes the next number, the corrected
+  // receipt the one after it.
+  const newNumber = isCorrection ? settings.nextReceiptNumber + 1 : settings.nextReceiptNumber;
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [issuing, setIssuing] = useState(false);
@@ -74,9 +95,16 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
       <div className="form-header">
         <button className="back-btn" onClick={onBack}>‹ Назад</button>
         <div className="form-title">
-          Кабала #{settings.nextReceiptNumber}
+          {original ? `Исправление кабалы #${original.receiptNumber}` : `Кабала #${newNumber}`}
         </div>
       </div>
+
+      {original && (
+        <div className="correction-hint">
+          Выпущенную кабалу нельзя изменить напрямую. При сохранении кабала #{original.receiptNumber} будет
+          аннулирована сторно #{settings.nextReceiptNumber}, и выпущена новая кабала #{newNumber} с исправленными данными.
+        </div>
+      )}
 
       <div className="form-body">
         {/* Date */}
@@ -184,7 +212,7 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
 
         {/* Submit */}
         <button className="btn-issue" onClick={handleSubmitClick} disabled={issuing}>
-          Выпустить кабалу
+          {isCorrection ? 'Выпустить исправление' : 'Выпустить кабалу'}
         </button>
       </div>
 
@@ -192,17 +220,23 @@ export function NewReceiptScreen({ settings, lastReceipt, onIssue, onBack, onVie
       {confirmOpen && (
         <div className="modal-overlay" onClick={() => setConfirmOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title">Выпустить кабалу #{settings.nextReceiptNumber}?</div>
+            <div className="modal-title">
+              {original ? `Исправить кабалу #${original.receiptNumber}?` : `Выпустить кабалу #${newNumber}?`}
+            </div>
             <div className="modal-body">
               <div className="modal-row"><span>Клиент</span><strong>{form.clientName}</strong></div>
               <div className="modal-row"><span>Сумма</span><strong>{formatCurrency(totalAmount)}</strong></div>
               <div className="modal-row"><span>Дата</span><strong>{form.date.split('-').reverse().join('.')}</strong></div>
             </div>
-            <div className="modal-note">После выпуска номер и дату нельзя изменить</div>
+            <div className="modal-note">
+              {original
+                ? `Будут выпущены сторно #${settings.nextReceiptNumber} на ${formatCurrency(-original.totalAmount)} и новая кабала #${newNumber}. Исходная кабала останется в истории с пометкой «Аннулирована».`
+                : 'После выпуска номер и дату нельзя изменить'}
+            </div>
             <div className="modal-actions">
               <button className="modal-cancel" onClick={() => setConfirmOpen(false)}>Отмена</button>
               <button className="modal-confirm" onClick={handleConfirm} disabled={issuing}>
-                {issuing ? 'Сохранение...' : 'Выпустить'}
+                {issuing ? 'Сохранение...' : isCorrection ? 'Исправить' : 'Выпустить'}
               </button>
             </div>
           </div>
