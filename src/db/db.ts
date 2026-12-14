@@ -60,6 +60,19 @@ export async function dbSaveReceipt(r: Receipt): Promise<void> {
   await db.put('receipts', r);
 }
 
+// Saves several receipts and the settings in one transaction, so a
+// multi-document operation (e.g. correction = storno + re-issue) either
+// fully succeeds or leaves the database untouched.
+export async function dbCommitReceipts(receipts: Receipt[], settings: BusinessSettings): Promise<void> {
+  const db = await getDB();
+  const tx = db.transaction(['receipts', 'settings'], 'readwrite');
+  for (const r of receipts) {
+    await tx.objectStore('receipts').put(r);
+  }
+  await tx.objectStore('settings').put(settings);
+  await tx.done;
+}
+
 export async function dbGetReceipt(id: string): Promise<Receipt | undefined> {
   const db = await getDB();
   return db.get('receipts', id);

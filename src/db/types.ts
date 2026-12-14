@@ -49,6 +49,9 @@ export interface Receipt {
   // For a cancelled receipt: id/number of the storno that reversed it.
   relatedReceiptId?: string;
   relatedReceiptNumber?: number;
+  // For a corrected (re-issued) receipt: id/number of the receipt it replaces.
+  correctsReceiptId?: string;
+  correctsReceiptNumber?: number;
   createdAt: string;
   year: number;
 }
@@ -68,4 +71,5 @@ export type Screen =
   | 'new-receipt'
   | 'report'
   | 'settings'
-  | { type: 'view'; id: string };
+  | { type: 'view'; id: string }
+  | { type: 'edit'; id: string };

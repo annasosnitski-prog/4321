@@ -12,7 +12,7 @@ type Tab = 'main' | 'report' | 'settings';
 
 export default function App() {
   const { settings, loading: sLoading, updateSettings, reload: reloadSettings } = useSettings();
-  const { receipts, lastReceipt, loading: rLoading, issueReceipt, stornoReceipt, reload: reloadReceipts } = useReceipts();
+  const { receipts, lastReceipt, loading: rLoading, issueReceipt, stornoReceipt, correctReceipt, reload: reloadReceipts } = useReceipts();
 
   const [screen, setScreen] = useState<Screen>('main');
   const [activeTab, setActiveTab] = useState<Tab>('main');
@@ -40,7 +40,11 @@ export default function App() {
     setScreen(tab);
   }
 
-  const isFullscreen = screen === 'new-receipt' || (typeof screen === 'object' && screen.type === 'view');
+  const isFullscreen = screen === 'new-receipt' || typeof screen === 'object';
+  const editOriginal =
+    typeof screen === 'object' && screen.type === 'edit'
+      ? receipts.find((r) => r.id === screen.id)
+      : undefined;
 
   return (
     <div className="app">
@@ -81,6 +85,26 @@ export default function App() {
               return storno;
             }}
             onViewAfterStorno={(id) => {
+              reloadReceipts();
+              navTo({ type: 'view', id });
+            }}
+            onEdit={(id) => navTo({ type: 'edit', id })}
+          />
+        )}
+
+        {editOriginal && typeof screen === 'object' && screen.type === 'edit' && (
+          <NewReceiptScreen
+            key={editOriginal.id}
+            settings={settings}
+            lastReceipt={lastReceipt}
+            original={editOriginal}
+            onIssue={async (form) => {
+              const corrected = await correctReceipt(editOriginal, form, settings);
+              await reloadSettings();
+              return corrected;
+            }}
+            onBack={() => navTo({ type: 'view', id: editOriginal.id })}
+            onViewAfterIssue={(id) => {
               reloadReceipts();
               navTo({ type: 'view', id });
             }}
