@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Receipt, BusinessSettings } from '../db/types';
-import { dbGetReceiptsByDateRange } from '../db/db';
+import { dbGetAllReceipts, dbGetReceiptsByDateRange } from '../db/db';
 import {
   formatDate,
   formatCurrency,
@@ -12,13 +12,14 @@ import {
   PAYMENT_HE,
 } from '../utils/formatting';
 import { printReport, exportCSV } from '../utils/pdfPrint';
+import { downloadReceiptsPdf } from '../utils/receiptsPdf';
 
 interface Props {
   settings: BusinessSettings;
   onViewReceipt: (id: string) => void;
 }
 
-type Preset = 'cur-month' | 'prev-month' | 'cur-year' | 'custom';
+type Preset = 'cur-month' | 'prev-month' | 'cur-year' | 'all' | 'custom';
 
 export function ReportScreen({ settings, onViewReceipt }: Props) {
   const today = todayStr();
@@ -29,6 +30,8 @@ export function ReportScreen({ settings, onViewReceipt }: Props) {
   const [to, setTo] = useState(today);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(false);
+  // Number of kabalot already in the PDF being built; null when idle.
+  const [pdfDone, setPdfDone] = useState<number | null>(null);
 
   useEffect(() => {
     applyPreset(preset);
@@ -44,8 +47,33 @@ export function ReportScreen({ settings, onViewReceipt }: Props) {
     }
   }
 
+  async function fetchAll() {
+    setLoading(true);
+    try {
+      const rs = (await dbGetAllReceipts()).reverse(); // oldest number first
+      const dates = rs.map((r) => r.date).sort();
+      setFrom(dates[0] ?? today);
+      setTo(dates[dates.length - 1] ?? today);
+      setReceipts(rs);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDownloadPdf() {
+    setPdfDone(0);
+    try {
+      await downloadReceiptsPdf(receipts, settings, setPdfDone);
+    } catch (e) {
+      alert(`Не удалось создать PDF: ${(e as Error).message}`);
+    } finally {
+      setPdfDone(null);
+    }
+  }
+
   function applyPreset(p: Preset) {
     setPreset(p);
+    if (p === 'all') { fetchAll(); return; }
     let f = from, t = to;
     if (p === 'cur-month') {
       f = firstOfMonth(); t = today;
@@ -73,6 +101,7 @@ export function ReportScreen({ settings, onViewReceipt }: Props) {
     { key: 'cur-month', label: 'Текущий месяц' },
     { key: 'prev-month', label: 'Прошлый месяц' },
     { key: 'cur-year', label: `${year} год` },
+    { key: 'all', label: 'Все' },
     { key: 'custom', label: 'Произвольный' },
   ];
 
@@ -159,10 +188,19 @@ export function ReportScreen({ settings, onViewReceipt }: Props) {
           {receipts.length > 0 && (
             <div className="export-actions">
               <button
+                className="export-btn export-btn-wide"
+                disabled={pdfDone !== null}
+                onClick={handleDownloadPdf}
+              >
+                {pdfDone === null
+                  ? `📄 Скачать кабалот в PDF (${receipts.length})`
+                  : `Готовлю PDF: ${pdfDone} из ${receipts.length}`}
+              </button>
+              <button
                 className="export-btn"
                 onClick={() => printReport(receipts, settings, from, to)}
               >
-                🖨 Печать / PDF
+                🖨 Печать отчёта
               </button>
               <button
                 className="export-btn"
