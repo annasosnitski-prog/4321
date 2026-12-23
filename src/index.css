@@ -703,6 +703,8 @@ input, select, textarea {
   transition: opacity 0.1s;
 }
 .export-btn:active { opacity: 0.7; }
+.export-btn:disabled { opacity: 0.6; }
+.export-btn-wide { grid-column: 1 / -1; }
 
 /* ── Settings screen ─────────────────────────────── */
 .settings-section-title {
